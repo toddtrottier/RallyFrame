@@ -1,0 +1,1 @@
+This project uses micropython to control an Arduino Nano ESP32 board. The main goal of the project is to control led lights and a speaker whenever a goal is detected from an api call. There is a dfplayer connected to the esp32 that is then connected to a speaker. 
