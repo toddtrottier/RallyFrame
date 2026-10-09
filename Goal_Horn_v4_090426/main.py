@@ -91,6 +91,7 @@ def run_loop():
             if mode == "always on":
                 mode = "goal"
                 previous_score = None
+                activate_goal_mode(led_pin)
             else:
                 mode = "always on"
             turn_on_lights(led_pin)
