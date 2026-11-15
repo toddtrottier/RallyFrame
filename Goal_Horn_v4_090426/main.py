@@ -9,7 +9,7 @@ from sound_light_logic import turn_on_lights, activate_goal_mode
 
 
 DEVICE_NAME = "Todds-Goal-Horn-Setup"
-TEAM = "OTT"
+TEAM = "DET"
 URL = f"https://api-web.nhle.com/v1/club-schedule/{TEAM}/week/now"
 POLL_MS = 15000
 DEBOUNCE_MS = 250
