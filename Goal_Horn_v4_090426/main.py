@@ -1,3 +1,4 @@
+import gc
 import time
 import webserver
 import network
@@ -11,7 +12,10 @@ from sound_light_logic import turn_on_lights, activate_goal_mode
 DEVICE_NAME = "Todds-Goal-Horn-Setup"
 TEAM = "DET"
 URL = f"https://api-web.nhle.com/v1/club-schedule/{TEAM}/week/now"
-POLL_MS = 15000
+LIVE_POLL_MS = 5000
+IDLE_POLL_MS = 60000
+# NHL gameState values: FUT, PRE, LIVE, CRIT, FINAL, OFF
+FAST_STATES = ("PRE", "LIVE", "CRIT")
 DEBOUNCE_MS = 250
 BUTTON_PIN = 7
 LED_PIN = 8
@@ -38,23 +42,30 @@ def on_button(_pin):
 button.irq(trigger=Pin.IRQ_FALLING, handler=on_button)
 
 
-def get_team_score(URL, team):
-    response = urequests.get(URL)
-    data = response.json()
-    response.close()
+def get_team_game(url, team):
+    """Return (game_id, game_state, score) for today's/next game, or (None, None, None).
 
-    games = data["games"]
+    week/now is a rolling 7-day window starting today, so games[0] is
+    today's game or the next upcoming one. FUT games have no score key.
+    """
+    response = urequests.get(url)
+    try:
+        data = response.json()
+    finally:
+        response.close()
 
+    games = data.get("games")
     if not games:
-        print(f"No game from {team} today.")
-        return None
+        print(f"No game for {team} this week.")
+        return None, None, None
 
-    latest_game = data["games"][0]
+    game = games[0]
+    side = "awayTeam" if game["awayTeam"]["abbrev"] == team else "homeTeam"
+    result = (game.get("id"), game.get("gameState"), game[side].get("score"))
 
-    if latest_game["awayTeam"]["abbrev"] == team:
-        return latest_game["awayTeam"]["score"]
-    else:
-        return latest_game["homeTeam"]["score"]
+    data = None
+    gc.collect()
+    return result
 
 
 def start_ap():
@@ -83,6 +94,8 @@ def run_loop():
     global pending_toggle, mode
 
     previous_score = None
+    current_game_id = None
+    poll_ms = IDLE_POLL_MS
     print("Mode:", mode)
 
     while True:
@@ -102,19 +115,27 @@ def run_loop():
             continue
 
         try:
-            current_score = get_team_score(URL=URL, team=TEAM)
-            print("Current score:", current_score)
+            game_id, state, current_score = get_team_game(URL, TEAM)
 
-            if previous_score is None:
-                previous_score = current_score
-            elif current_score is not None and current_score != previous_score:
-                activate_goal_mode(led_pin)
-                turn_on_lights(led_pin)
+            if game_id != current_game_id:
+                # New game in the window: rebase so it can't fire spuriously.
+                current_game_id = game_id
+                previous_score = None
+
+            poll_ms = LIVE_POLL_MS if state in FAST_STATES else IDLE_POLL_MS
+            print("Game:", game_id, "State:", state, "Score:", current_score, "Next poll ms:", poll_ms)
+
+            if current_score is not None:
+                if previous_score is not None and current_score > previous_score:
+                    activate_goal_mode(led_pin)
+                    turn_on_lights(led_pin)
+                # Also rebases on overturned goals (score decrease).
                 previous_score = current_score
         except Exception as e:
-            print("Error:", e)
+            poll_ms = min(poll_ms * 2, IDLE_POLL_MS)
+            print("Error:", e, "- retrying in", poll_ms, "ms")
 
-        wait_interruptible(POLL_MS)
+        wait_interruptible(poll_ms)
 
 
 wifi = load_wifi()
