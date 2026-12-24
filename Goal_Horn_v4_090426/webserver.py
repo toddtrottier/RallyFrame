@@ -6,6 +6,20 @@ def load_html():
     with open("wifi.html", "r") as f:
         return f.read()
 
+def url_decode(s):
+    """Undo browser form encoding: '+' is a space, '%40' is '@', etc."""
+    s = s.replace("+", " ")
+    out = bytearray()
+    i = 0
+    while i < len(s):
+        if s[i] == "%":
+            out.append(int(s[i + 1:i + 3], 16))
+            i += 3
+        else:
+            out.append(ord(s[i]))
+            i += 1
+    return bytes(out).decode()
+
 def start():
     html = load_html()
 
@@ -22,8 +36,9 @@ def start():
             params = request.split("/save?")[1].split(" ")[0]
             data = dict(p.split("=") for p in params.split("&"))
 
-            ssid = data.get("ssid", "")
-            password = data.get("password", "")
+            # Decode after splitting, so "&" or "=" in a password is safe.
+            ssid = url_decode(data.get("ssid", ""))
+            password = url_decode(data.get("password", ""))
 
             save_wifi(ssid, password)
 
