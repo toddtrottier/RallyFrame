@@ -2,6 +2,7 @@ import gc
 import time
 import webserver
 import network
+import socket
 import urequests
 from machine import Pin
 from config import load_wifi
@@ -11,7 +12,13 @@ from sound_light_logic import turn_on_lights, activate_goal_mode
 
 DEVICE_NAME = "Todds-Goal-Horn-Setup"
 TEAM = "DET"
-URL = f"https://api-web.nhle.com/v1/club-schedule/{TEAM}/week/now"
+SCHEDULE_PATH = f"/v1/club-schedule/{TEAM}/week/now"
+NHL_URL = "https://api-web.nhle.com" + SCHEDULE_PATH
+# PC running server/fake_nhl_server.py. Reserve this address in the router.
+TEST_SERVER_IP = "10.0.0.74"
+TEST_SERVER_PORT = 8000
+TEST_URL = f"http://{TEST_SERVER_IP}:{TEST_SERVER_PORT}{SCHEDULE_PATH}"
+TEST_TIMEOUT_S = 1
 LIVE_POLL_MS = 5000
 IDLE_POLL_MS = 60000
 # NHL gameState values: FUT, PRE, LIVE, CRIT, FINAL, OFF
@@ -19,6 +26,7 @@ FAST_STATES = ("PRE", "LIVE", "CRIT")
 DEBOUNCE_MS = 250
 BUTTON_PIN = 7
 LED_PIN = 8
+ONBOARD_RED_PIN = 46  # active low
 
 mode = "always on"
 pending_toggle = False
@@ -40,6 +48,38 @@ def on_button(_pin):
 
 
 button.irq(trigger=Pin.IRQ_FALLING, handler=on_button)
+
+
+def test_server_running():
+    """Return True if the fake NHL server on the PC answers."""
+    s = socket.socket()
+    try:
+        s.settimeout(TEST_TIMEOUT_S)
+        s.connect((TEST_SERVER_IP, TEST_SERVER_PORT))
+        s.send(b"GET /rallyframe-ping HTTP/1.0\r\n\r\n")
+        reply = b""
+        while len(reply) < 512:
+            chunk = s.recv(256)
+            if not chunk:
+                break
+            reply += chunk
+        return b"rallyframe-test-server" in reply
+    except OSError:
+        return False
+    finally:
+        s.close()
+
+
+def choose_url():
+    """Use the fake server if it is running, otherwise the real NHL API."""
+    testing = test_server_running()
+    # Red joins the blue Wi-Fi LED, so purple means test mode.
+    Pin(ONBOARD_RED_PIN, Pin.OUT).value(0 if testing else 1)
+    if testing:
+        print("*** TEST MODE: using fake server at", TEST_SERVER_IP, "***")
+        return TEST_URL
+    print("Using the real NHL API")
+    return NHL_URL
 
 
 def get_team_game(url, team):
@@ -96,6 +136,7 @@ def run_loop():
     previous_score = None
     current_game_id = None
     poll_ms = IDLE_POLL_MS
+    url = NHL_URL
     print("Mode:", mode)
 
     while True:
@@ -105,8 +146,10 @@ def run_loop():
                 mode = "goal"
                 previous_score = None
                 activate_goal_mode(led_pin)
+                url = choose_url()
             else:
                 mode = "always on"
+                Pin(ONBOARD_RED_PIN, Pin.OUT).value(1)
             turn_on_lights(led_pin)
             print("Mode:", mode)
 
@@ -115,7 +158,7 @@ def run_loop():
             continue
 
         try:
-            game_id, state, current_score = get_team_game(URL, TEAM)
+            game_id, state, current_score = get_team_game(url, TEAM)
 
             if game_id != current_game_id:
                 # New game in the window: rebase so it can't fire spuriously.
