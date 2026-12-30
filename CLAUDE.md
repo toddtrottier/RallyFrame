@@ -4,10 +4,10 @@ An NHL goal horn: an Arduino Nano ESP32 running MicroPython flashes LED lights a
 
 ## Layout
 
-- `microcontroller/goal_horn/` - board code, its own git repo
+- `microcontroller/goal_horn/` - board code
   - `Goal_Horn_v4_090426/` - current version; make changes here
   - `Goal_Horn_v2/`, `Goal_Horn_v3_3122026/` - older versions, for reference only
-- `server/` - empty so far
+- `server/` - `fake_nhl_server.js`, a Node.js/Express fake NHL API for testing without a live game (`npm start`)
 
 ## How v4 works
 

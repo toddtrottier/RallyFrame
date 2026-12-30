@@ -14,7 +14,7 @@ DEVICE_NAME = "Todds-Goal-Horn-Setup"
 TEAM = "DET"
 SCHEDULE_PATH = f"/v1/club-schedule/{TEAM}/week/now"
 NHL_URL = "https://api-web.nhle.com" + SCHEDULE_PATH
-# PC running server/fake_nhl_server.py. Reserve this address in the router.
+# PC running server/fake_nhl_server.js. Reserve this address in the router.
 TEST_SERVER_IP = "10.0.0.74"
 TEST_SERVER_PORT = 8000
 TEST_URL = f"http://{TEST_SERVER_IP}:{TEST_SERVER_PORT}{SCHEDULE_PATH}"
